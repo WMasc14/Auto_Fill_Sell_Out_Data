@@ -6,7 +6,7 @@ Sell Out Automation - preenchimento automatico da aba 'Base Sell Out'.
 Uso (janela):   python sellout_fill.py
 Uso (consola):  python sellout_fill.py principal.xlsx dados1.xlsx [dados2.xlsx ...]
 
-Requisitos:     pip install openpyxl lxml
+Requisitos:     pip install openpyxl lxml customtkinter pillow
 
 O que faz
   1. Le a aba 'Base Sell Out' do ficheiro principal (marca na coluna 'Marca ON TRADE',
@@ -518,7 +518,7 @@ def _write_report(path, main, brand_res, cust_res, miss_brand, miss_cust, period
 
 
 # --------------------------------------------------------------------------- interface
-def run_gui():
+def run_gui_basic():
     import tkinter as tk
     from tkinter import filedialog, messagebox, simpledialog, scrolledtext
 
@@ -571,6 +571,209 @@ def run_gui():
     btn = tk.Button(root, text="3) Preencher", command=go, height=2, bg="#8b0000", fg="white")
     btn.pack(fill="x", padx=10, pady=10)
     out.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+    root.mainloop()
+
+
+
+THEME = dict(bg="#0B1530", card="#121F42", line="#27407A", tx="#EAF2FF", mu="#9FB3D9",
+             ac="#22D3EE", ac2="#38BDF8", dark="#06122B", log="#081028")
+
+
+def make_logo(size=256):
+    """Cubo isometrico 3D com barras de grafico (desenhado em codigo, sem ficheiros externos)."""
+    from PIL import Image, ImageDraw
+    k = 4
+    S = size * k
+    sc = S / 108.0
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    def P(pts):
+        return [((x + 4) * sc, y * sc) for x, y in pts]
+
+    faces = [([(50, 6), (92, 30), (50, 54), (8, 30)], "#67E8F9"),
+             ([(8, 30), (50, 54), (50, 102), (8, 78)], "#0891B2"),
+             ([(92, 30), (50, 54), (50, 102), (92, 78)], "#0E4F7C")]
+    for pts, col in faces:
+        p = P(pts)
+        d.polygon(p, fill=col)
+        d.line(p + [p[0]], fill="#A5F3FC", width=max(2, int(2.5 * sc)), joint="curve")
+    for x, y0, y1 in ((22, 70, 58), (32, 74, 48), (42, 80, 62)):
+        d.line(P([(x, y0), (x, y1)]), fill="#A5F3FC", width=int(5 * sc))
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def run_gui():
+    """Interface moderna (tema Ocean Neon). Sem customtkinter/pillow usa a versao simples."""
+    try:
+        import customtkinter as ctk
+        from PIL import ImageTk
+    except ImportError:
+        print("Para o tema moderno: pip install customtkinter pillow  (a abrir a versao simples)")
+        return run_gui_basic()
+    import threading
+    import queue
+    import subprocess
+    import tkinter as tk
+    import tkinter.font as tkfont
+    from tkinter import filedialog, messagebox
+
+    C = THEME
+    ctk.set_appearance_mode("dark")
+    root = ctk.CTk()
+    root.title("Sell Out - Preenchimento automático")
+    root.geometry("840x700")
+    root.minsize(760, 620)
+    root.configure(fg_color=C["bg"])
+    fam = "Montserrat" if "Montserrat" in tkfont.families() else "Segoe UI"
+
+    def F(size=13, bold=False):
+        return ctk.CTkFont(family=fam, size=size, weight="bold" if bold else "normal")
+
+    logo = make_logo(256)
+    icon = ImageTk.PhotoImage(logo.resize((64, 64)))
+    root.after(300, lambda: root.iconphoto(True, icon))
+
+    head = ctk.CTkFrame(root, fg_color="transparent")
+    head.pack(fill="x", padx=28, pady=(22, 10))
+    ctk.CTkLabel(head, text="", image=ctk.CTkImage(light_image=logo, dark_image=logo, size=(56, 56))).pack(side="left")
+    t = ctk.CTkFrame(head, fg_color="transparent")
+    t.pack(side="left", padx=14)
+    ctk.CTkLabel(t, text="Sell Out", font=F(26, True), text_color=C["tx"]).pack(anchor="w")
+    ctk.CTkLabel(t, text="Preenchimento automático", font=F(13), text_color=C["mu"]).pack(anchor="w")
+
+    def card(title):
+        fr = ctk.CTkFrame(root, fg_color=C["card"], border_width=1, border_color=C["line"], corner_radius=14)
+        fr.pack(fill="x", padx=28, pady=6)
+        ctk.CTkLabel(fr, text=title, font=F(12, True), text_color=C["ac"]).pack(anchor="w", padx=16, pady=(12, 6))
+        return fr
+
+    def outline_btn(parent, text, cmd):
+        return ctk.CTkButton(parent, text=text, command=cmd, width=116, height=36, corner_radius=8,
+                             fg_color="transparent", border_width=1, border_color=C["ac"], text_color=C["ac"],
+                             hover_color=C["line"], font=F(13, True))
+
+    main_var = tk.StringVar()
+    c1 = card("1 · FICHEIRO PRINCIPAL (aba 'Base Sell Out')")
+    r1 = ctk.CTkFrame(c1, fg_color="transparent")
+    r1.pack(fill="x", padx=16, pady=(0, 14))
+    ctk.CTkEntry(r1, textvariable=main_var, height=36, corner_radius=8, fg_color=C["log"], border_color=C["line"],
+                 text_color=C["tx"], font=F(12)).pack(side="left", fill="x", expand=True)
+    outline_btn(r1, "Escolher…", lambda: main_var.set(
+        filedialog.askopenfilename(filetypes=[("Excel", "*.xlsx")]) or main_var.get())).pack(side="left", padx=(10, 0))
+
+    c2 = card("2 · FICHEIROS DE DADOS (separador 'Sell Out EU')")
+    r2 = ctk.CTkFrame(c2, fg_color="transparent")
+    r2.pack(fill="x", padx=16, pady=(0, 14))
+    lb = tk.Listbox(r2, height=4, bg=C["log"], fg=C["tx"], selectbackground=C["line"], selectforeground=C["tx"],
+                    highlightthickness=1, highlightbackground=C["line"], highlightcolor=C["ac"], relief="flat",
+                    borderwidth=0, font=(fam, 10), activestyle="none", selectmode="extended")
+    lb.pack(side="left", fill="x", expand=True)
+    bf = ctk.CTkFrame(r2, fg_color="transparent")
+    bf.pack(side="left", padx=(10, 0))
+
+    def add():
+        for p in filedialog.askopenfilenames(filetypes=[("Excel", "*.xlsx")]):
+            if p not in lb.get(0, "end"):
+                lb.insert("end", p)
+
+    outline_btn(bf, "Adicionar…", add).pack()
+    outline_btn(bf, "Remover", lambda: [lb.delete(i) for i in reversed(lb.curselection())]).pack(pady=(6, 0))
+
+    q = queue.Queue()
+    state = {"rep": None}
+
+    box = ctk.CTkTextbox(root, fg_color=C["log"], border_width=1, border_color=C["line"], corner_radius=12,
+                         text_color=C["mu"], font=("Consolas", 12), state="disabled")
+    tb = box._textbox
+    tb.tag_config("ok", foreground="#34D399")
+    tb.tag_config("warn", foreground="#FBBF24")
+    tb.tag_config("err", foreground="#F87171")
+
+    def write(msg):
+        tag = ("err" if msg.startswith("ERRO") else "warn" if "Aviso" in msg else
+               "ok" if msg.startswith(("Concluido", "Ficheiro:", "Relatorio:")) else None)
+        box.configure(state="normal")
+        tb.insert("end", msg + "\n", (tag,) if tag else ())
+        tb.see("end")
+        box.configure(state="disabled")
+
+    def ask_period(name):
+        ev, res = threading.Event(), {}
+
+        def show():
+            dlg = ctk.CTkInputDialog(text="Não encontrei o período em '%s'.\nIndique-o (ex.: P05 FY27):" % name,
+                                     title="Período")
+            res["v"] = dlg.get_input()
+            ev.set()
+
+        q.put(("call", show))
+        ev.wait()
+        return res.get("v")
+
+    def worker(main, files):
+        try:
+            _, rep = preencher(main, files, ask_period=ask_period, log=lambda m: q.put(("log", m)))
+            q.put(("done", rep))
+        except Exception as e:  # noqa
+            q.put(("error", str(e)))
+
+    def finish(ok, val):
+        pb.stop()
+        pb.configure(mode="determinate")
+        pb.set(1 if ok else 0)
+        run_btn.configure(state="normal")
+        if ok:
+            state["rep"] = val
+            open_btn.configure(state="normal")
+            messagebox.showinfo("Concluído", "Ficheiro preenchido. Veja o relatório para os itens sem correspondência.")
+        else:
+            messagebox.showerror("Erro", val)
+
+    def poll():
+        try:
+            while True:
+                kind, val = q.get_nowait()
+                if kind == "log":
+                    write(val)
+                elif kind == "call":
+                    val()
+                elif kind == "done":
+                    finish(True, val)
+                elif kind == "error":
+                    write("ERRO: " + val)
+                    finish(False, val)
+        except queue.Empty:
+            pass
+        root.after(100, poll)
+
+    def go():
+        if not main_var.get() or not lb.size():
+            messagebox.showwarning("Falta ficheiro", "Escolha o ficheiro principal e pelo menos um ficheiro de dados.")
+            return
+        run_btn.configure(state="disabled")
+        open_btn.configure(state="disabled")
+        pb.configure(mode="indeterminate")
+        pb.start()
+        threading.Thread(target=worker, args=(main_var.get(), list(lb.get(0, "end"))), daemon=True).start()
+
+    def open_report():
+        p = state["rep"]
+        if p and os.path.exists(p):
+            os.startfile(p) if hasattr(os, "startfile") else subprocess.Popen(["xdg-open", p])
+
+    run_btn = ctk.CTkButton(root, text="3 · PREENCHER", height=52, corner_radius=12, fg_color=C["ac"],
+                            hover_color=C["ac2"], text_color=C["dark"], font=F(16, True), command=go)
+    run_btn.pack(fill="x", padx=28, pady=(12, 8))
+    pb = ctk.CTkProgressBar(root, mode="determinate", progress_color=C["ac"], fg_color=C["line"], height=6)
+    pb.set(0)
+    pb.pack(fill="x", padx=28, pady=(0, 8))
+    box.pack(fill="both", expand=True, padx=28, pady=(0, 8))
+    open_btn = outline_btn(root, "Abrir relatório", open_report)
+    open_btn.configure(state="disabled")
+    open_btn.pack(anchor="e", padx=28, pady=(0, 16))
+
+    root.after(100, poll)
     root.mainloop()
 
 
